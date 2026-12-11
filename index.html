@@ -154,6 +154,7 @@ input{-webkit-user-select:text;user-select:text}
 <div id="nudge"></div>
 <div class="prayer" id="prayer"></div>
 <div class="qline" id="qline" onclick="openQibla()"></div>
+<div class="qline" id="rline" style="cursor:default"></div>
 <div class="azanrow">
   <button id="azTog" onclick="toggleAzan()">🔊 Azan: Off</button>
   <select id="azSel" onchange="setAz(this.value)"><option value="makkah">Makkah</option><option value="a2">Azan 2</option><option value="a3">Azan 3</option></select>
@@ -330,8 +331,8 @@ const OFFSETS=[0,10,20,30];
 let pr={lat:null,lng:null,zone:null,m3:{},notify:false,offset:10,fired:{},azanOn:false,azan:"makkah"};
 try{Object.assign(pr,JSON.parse(localStorage.getItem(PK))||{})}catch(e){}
 const savePr=()=>{try{localStorage.setItem(PK,JSON.stringify(pr))}catch(e){}};
-const PNAMES={maghrib:"Maghrib",isyak:"Isyak",subuh:"Subuh",syuruk:"Syuruk",dhuha:"Dhuha",zohor:"Zohor",asar:"Asar"};
-const ORDER=["maghrib","isyak","subuh","syuruk","dhuha","zohor","asar"];
+const PNAMES={maghrib:"Maghrib",isyak:"Isyak",subuh:"Subuh",syuruk:"Syuruk",isyrak:"Isyrak",dhuha:"Dhuha",zohor:"Zohor",asar:"Asar"};
+const ORDER=["maghrib","isyak","subuh","syuruk","isyrak","dhuha","zohor","asar"];
 const HMONTHS=["Muharram","Safar","Rabiulawal","Rabiulakhir","Jamadilawal","Jamadilakhir","Rejab","Syaaban","Ramadan","Syawal","Zulkaedah","Zulhijjah"];
 let prayerStatus="loading";
 
@@ -339,7 +340,7 @@ function hijriStr(h){const[y,m,d]=h.split("-").map(Number);return `${d} ${HMONTH
 function ymKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
 function dayTimes(d){
   const m=pr.m3&&pr.m3[ymKey(d)];const r=m&&m.days&&m.days[d.getDate()-1];if(!r)return null;
-  return {subuh:new Date(r.f),syuruk:new Date(r.s),dhuha:new Date(r.s+28*60000),zohor:new Date(r.d),asar:new Date(r.a),maghrib:new Date(r.m),isyak:new Date(r.i),hijri:r.h,src:m.src};
+  return {subuh:new Date(r.f),syuruk:new Date(r.s),isyrak:new Date(r.s+15*60000),dhuha:new Date(r.s+28*60000),zohor:new Date(r.d),asar:new Date(r.a),maghrib:new Date(r.m),isyak:new Date(r.i),hijri:r.h,src:m.src};
 }
 function fmt(t){return String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0")}
 function ptime(id){const t=dayTimes(new Date());return t?fmt(t[id]):null}
@@ -414,13 +415,30 @@ function renderPrayer(){
   if(ev){const mins=Math.max(0,Math.round((ev.t-now)/60000)),hh=Math.floor(mins/60),mm=mins%60;
     main=`Next: ${PNAMES[ev.id]} ${fmt(ev.t)}`;sub=`in ${hh?hh+"h ":""}${mm}m`+(t?` · ${pr.zone?pr.zone+" ":""}${t.src==="jakim"?"JAKIM":"approx."}${t.src!=="jakim"&&pr.err?" ("+pr.err+")":""}`:"")}
   else{main=prayerStatus==="offline"?"Prayer times unavailable":"Loading prayer times…";sub=prayerStatus==="offline"?"Connect once to download this month":"JAKIM"}
-  const strip=t?`<div class="pstrip">`+ORDER.map((id,ix)=>{const f=fmt(t[id]).split(" ");return `<div class="pc ${ix<3?"w4":""} ${ev&&ev.id===id?"next":t[id]<now?"passed":""}">${PNAMES[id]}<b>${f[0]}<i>${f[1]||""}</i></b></div>`}).join("")+`</div>`:"";
+  const strip=t?`<div class="pstrip">`+ORDER.map((id,ix)=>{const f=fmt(t[id]).split(" ");return `<div class="pc ${ev&&ev.id===id?"next":t[id]<now?"passed":""}">${PNAMES[id]}<b>${f[0]}<i>${f[1]||""}</i></b></div>`}).join("")+`</div>`:"";
   el.innerHTML=`<div class="prow"><div class="pinfo"><b>${main}</b><span>${sub}</span></div>
   <button onclick="cycleOffset()" title="Minutes after azan">⏱ ${pr.offset}m</button>
   <button class="${pr.notify?"on":""}" onclick="toggleNotify()">${pr.notify?"🔔":"🔕"}</button>
   <button onclick="getLoc()">📍</button></div>${strip}`;
-  renderNudge();
+  renderNudge();renderRamadan();
   const ql=document.getElementById("qline");if(ql)ql.textContent="🧭 Qiblat "+qiblaText()+" · tap for compass";
+}
+function ramadanInfo(){
+  try{
+    const f=new Intl.DateTimeFormat("en-u-ca-islamic-umalqura",{day:"numeric",month:"numeric",year:"numeric"});
+    const hm=d=>{const o={};f.formatToParts(d).forEach(p=>o[p.type]=parseInt(p.value,10));return o};
+    const t0=new Date();t0.setHours(12,0,0,0);
+    let h=hm(t0);
+    if(h.month===9)return {in:true,day:h.day};
+    for(let i=1;i<=400;i++){const d=new Date(t0.getTime()+i*864e5);if(hm(d).month===9){return {in:false,days:i,date:d,year:hm(d).year}}}
+  }catch(e){}
+  return null;
+}
+function renderRamadan(){
+  const el=document.getElementById("rline");if(!el)return;const r=ramadanInfo();
+  if(!r){el.style.display="none";return}
+  el.style.display="";
+  el.textContent=r.in?`🌙 Ramadan ${r.day} hari ini`:`🌙 ${r.days} hari lagi ke Ramadan ${r.year}H · ${r.date.getDate()} ${MONTHS_MS[r.date.getMonth()]} ${r.date.getFullYear()} (anggaran)`;
 }
 function cycleOffset(){pr.offset=OFFSETS[(OFFSETS.indexOf(pr.offset)+1)%OFFSETS.length];savePr();render()}
 async function toggleNotify(){

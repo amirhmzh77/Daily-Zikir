@@ -309,10 +309,11 @@ function speakOne(){
   VAUD.onerror=()=>{if(VOICE){stopVoice();render();toast(X("Recording not available","Rakaman tidak tersedia"))}};
   VAUD.src="zikir-"+i+".mp3";VAUD.play().catch(()=>{if(VOICE){stopVoice();render()}});
 }
-function toggleVoice(){
-  if(VOICE){stopVoice();render();return}
-  const c=curItem();if(c.i==="mulk")return;
-  VKEY=c.key;VOICE=true;render();speakOne();
+function toggleVoice(z){
+  const k=slot+":"+z;
+  if(VOICE){const same=VKEY===k;stopVoice();if(same){render();return}}
+  const sl=SLOTS.find(x=>x.id===slot),ix=sl.items.indexOf(z);if(ix<0)return;
+  sel[slot]=ix;VKEY=k;VOICE=true;render();speakOne();
 }
 function curItem(){const s=SLOTS.find(x=>x.id===slot),i=s.items[sel[slot]];return {s,i,key:slot+":"+i,T:ITEMS[i].target}}
 function openAdd(){
@@ -377,7 +378,7 @@ function render(){
     <div class="num"><b>${c}</b><span>${X("of","daripada")} ${T}</span></div></div>
     <div class="${c>=T?"complete":"hint"}">${c>=T?X("Completed ✓","Selesai ✓"):X("Tap anywhere to count","Ketik di mana-mana untuk mengira")}</div></div>
     <div class="actions"><button class="btn" onclick="minus()">${X("− Undo one","− Batal satu")}</button><button class="btn plus" onclick="openAdd()">${X("+ Add count","+ Tambah kiraan")}</button><button class="btn" onclick="resetItem()">${X("Reset","Set semula")}</button></div>
-    <div class="actions"><button class="btn" onclick="toggleVoice()">${VOICE?X("⏹ Stop","⏹ Henti"):X("🔊 Recite along","🔊 Bacakan bersama")}</button></div>`;
+    ${slot!=="isyak"?`<div class="actions">${["z1","z2","z3"].map(z=>`<button class="btn" onclick="toggleVoice('${z}')">${VOICE&&VKEY===slot+":"+z?"⏹":"🔊"} ${ITEMS[z].short}</button>`).join("")}</div>`:""}`;
   }
   document.getElementById("main").innerHTML=html;
 }

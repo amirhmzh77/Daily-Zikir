@@ -435,7 +435,7 @@ async function fetchAladhan(d){ // fallback (Malaysia: JAKIM method 17); in Saud
   const res=await fetch(`https://api.aladhan.com/v1/calendar/${y}/${mo}?latitude=${lat}&longitude=${lng}&method=${sa?4:17}${sa?"&calendarMethod=UAQ":""}`);
   const j=await res.json();const p2=n=>String(n).padStart(2,"0");
   return {src:sa?"uq":"aladhan",days:j.data.map((x,i)=>{const t=x.timings,g=k=>toMs(t[k].slice(0,5),y,mo,i+1),hj=x.date.hijri;
-    return {h:`${hj.year}-${p2(hj.month.number)}-${p2(hj.day)}`,f:g("Fajr"),s:g("Sunrise"),d:g("Dhuhr"),a:g("Asr"),m:g("Maghrib"),i:g("Isha")}})};
+    return {h:`${hj.year}-${p2(hj.month.number)}-${p2(hj.day)}`,f:g("Fajr")+(sa?60000:0),s:g("Sunrise"),d:g("Dhuhr"),a:g("Asr"),m:g("Maghrib"),i:g("Isha")}})};
 }
 async function loadMonth(d){
   const ym=ymKey(d),sa=inSaudi();if(pr.m3[ym]&&pr.m3[ym].src===(sa?"uq":"jakim"))return true;

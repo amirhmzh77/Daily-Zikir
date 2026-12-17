@@ -429,20 +429,30 @@ async function fetchEsolat(d){ // JAKIM e-solat official API (current month only
   pr.zone=zone;
   return {src:"jakim",days:arr.map((x,i)=>({h:x.hijri,f:toMs(x.fajr,y,mo,i+1),s:toMs(x.syuruk,y,mo,i+1),d:toMs(x.dhuhr,y,mo,i+1),a:toMs(x.asr,y,mo,i+1),m:toMs(x.maghrib,y,mo,i+1),i:toMs(x.isha,y,mo,i+1)}))};
 }
-async function fetchAladhan(d){ // fallback; Hijri date here is approximate, not JAKIM
-  const y=d.getFullYear(),mo=d.getMonth()+1,lat=pr.lat??FALLBACK.lat,lng=pr.lng??FALLBACK.lng;
-  const res=await fetch(`https://api.aladhan.com/v1/calendar/${y}/${mo}?latitude=${lat}&longitude=${lng}&method=17`);
+const inSaudi=()=>pr.lat!=null&&pr.lat>16&&pr.lat<32.3&&pr.lng>34.5&&pr.lng<55.7;
+async function fetchAladhan(d){ // fallback (Malaysia: JAKIM method 17); in Saudi Arabia: Umm al-Qura method 4 + Umm al-Qura Hijri calendar
+  const y=d.getFullYear(),mo=d.getMonth()+1,lat=pr.lat??FALLBACK.lat,lng=pr.lng??FALLBACK.lng,sa=inSaudi();
+  const res=await fetch(`https://api.aladhan.com/v1/calendar/${y}/${mo}?latitude=${lat}&longitude=${lng}&method=${sa?4:17}${sa?"&calendarMethod=UAQ":""}`);
   const j=await res.json();const p2=n=>String(n).padStart(2,"0");
-  return {src:"aladhan",days:j.data.map((x,i)=>{const t=x.timings,g=k=>toMs(t[k].slice(0,5),y,mo,i+1),hj=x.date.hijri;
+  return {src:sa?"uq":"aladhan",days:j.data.map((x,i)=>{const t=x.timings,g=k=>toMs(t[k].slice(0,5),y,mo,i+1),hj=x.date.hijri;
     return {h:`${hj.year}-${p2(hj.month.number)}-${p2(hj.day)}`,f:g("Fajr"),s:g("Sunrise"),d:g("Dhuhr"),a:g("Asr"),m:g("Maghrib"),i:g("Isha")}})};
 }
 async function loadMonth(d){
-  const ym=ymKey(d);if(pr.m3[ym]&&pr.m3[ym].src==="jakim")return true;
+  const ym=ymKey(d),sa=inSaudi();if(pr.m3[ym]&&pr.m3[ym].src===(sa?"uq":"jakim"))return true;
   let data=null,errs=[];
-  try{data=await fetchJakim(d)}catch(e){errs.push("A:"+e.message);try{data=await fetchEsolat(d)}catch(e2){errs.push("B:"+e2.message);if(pr.m3[ym])data=pr.m3[ym];else try{data=await fetchAladhan(d)}catch(_){}}}
-  pr.err=data&&data.src==="jakim"?"":errs.join(" ");
+  if(sa){try{data=await fetchAladhan(d)}catch(e){errs.push("U:"+e.message);if(pr.m3[ym]&&pr.m3[ym].src==="uq")data=pr.m3[ym]}}
+  else try{data=await fetchJakim(d)}catch(e){errs.push("A:"+e.message);try{data=await fetchEsolat(d)}catch(e2){errs.push("B:"+e2.message);if(pr.m3[ym])data=pr.m3[ym];else try{data=await fetchAladhan(d)}catch(_){}}}
+  pr.err=data&&(data.src==="jakim"||data.src==="uq")?"":errs.join(" ");
   if(!data)return false;
   pr.m3[ym]=data;Object.keys(pr.m3).sort().slice(0,-2).forEach(k=>delete pr.m3[k]);delete pr.months;savePr();return true;
+}
+function kmApart(a,b,c,d){const R=6371,p=Math.PI/180,x=(c-a)*p,y=(d-b)*p,h=Math.sin(x/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function autoLoc(){ // quietly follow the device if it has moved (e.g. travelling to Makkah/Madinah)
+  if(!navigator.geolocation||pr.lat==null)return;
+  navigator.geolocation.getCurrentPosition(p=>{
+    const la=+p.coords.latitude.toFixed(4),ln=+p.coords.longitude.toFixed(4);
+    if(kmApart(pr.lat,pr.lng,la,ln)>40){pr.lat=la;pr.lng=ln;pr.m3={};pr.zone=null;savePr();toast(X("Location updated","Lokasi dikemas kini"));initPrayer()}
+  },()=>{},{timeout:8000,maximumAge:3600000});
 }
 async function initPrayer(){
   const now=new Date(),nxt=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
@@ -469,7 +479,7 @@ function renderPrayer(){
   const el=document.getElementById("prayer");if(!el)return;
   const ev=nextEvent(),t=dayTimes(new Date()),now=new Date();let main,sub;
   if(ev){const mins=Math.max(0,Math.round((ev.t-now)/60000)),hh=Math.floor(mins/60),mm=mins%60;
-    main=`${X("Next: ","Seterusnya: ")}${PNAMES[ev.id]} ${fmt(ev.t)}`;sub=`${X("in ","dalam ")}${hh?hh+X("h ","j "):""}${mm}m`+(t?` · ${pr.zone?pr.zone+" ":""}${t.src==="jakim"?"JAKIM":X("approx.","anggaran")}${t.src!=="jakim"&&pr.err?" ("+pr.err+")":""}`:"")}
+    main=`${X("Next: ","Seterusnya: ")}${PNAMES[ev.id]} ${fmt(ev.t)}`;sub=`${X("in ","dalam ")}${hh?hh+X("h ","j "):""}${mm}m`+(t?` · ${pr.zone?pr.zone+" ":""}${t.src==="jakim"?"JAKIM":t.src==="uq"?"Umm al-Qura":X("approx.","anggaran")}${t.src==="aladhan"&&pr.err?" ("+pr.err+")":""}`:"")}
   else{main=prayerStatus==="offline"?X("Prayer times unavailable","Waktu solat tidak tersedia"):X("Loading prayer times…","Memuatkan waktu solat…");sub=prayerStatus==="offline"?X("Connect once to download this month","Sambung internet sekali untuk muat turun bulan ini"):"JAKIM"}
   const strip=t?`<div class="pstrip">`+ORDER.map((id,ix)=>{const f=fmt(t[id]).split(" ");return `<div class="pc ${ev&&ev.id===id?"next":t[id]<now?"passed":""}">${PNAMES[id]}<b>${f[0]}<i>${f[1]||""}</i></b></div>`}).join("")+`</div>`:"";
   el.innerHTML=`<div class="prow"><div class="pinfo"><b>${main}</b><span>${sub}</span></div>
@@ -841,8 +851,8 @@ function checkKahf(){
 }
 applyNames();updAzan();
 setInterval(()=>{renderPrayer();checkPrayerNotif();checkReminders();checkAzan();checkKahf();checkStreakNudge()},20000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){initPrayer();checkReminders();checkAzan();checkKahf()}});
-if(pr.lat==null&&"geolocation" in navigator)getLoc();else initPrayer();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){initPrayer();autoLoc();checkReminders();checkAzan();checkKahf()}});
+if(pr.lat==null&&"geolocation" in navigator)getLoc();else{initPrayer();autoLoc()}
 
 render();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

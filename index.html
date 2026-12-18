@@ -198,6 +198,7 @@ input{-webkit-user-select:text;user-select:text}
       <circle cx="120" cy="120" r="6" fill="#c97f58"/>
     </svg>
     <div id="qStatus" style="font-size:14px;margin:8px 0 12px;min-height:20px"></div>
+    <div id="qDbg" style="font-size:11px;color:#9aa;margin:-6px 0 8px"></div>
     <div class="srow"><button class="btn" onclick="closeQibla()" data-k="close">Close</button></div>
   </div>
 </div>
@@ -758,6 +759,7 @@ function qiblaText(){const b=qiblaBearing();return `${Math.round(b)}° ${DIR8[Ma
 let qHeading=null,qOpen=false,qAligned=false;
 function updQibla(){
   const q=qiblaBearing();
+  document.getElementById("qDbg").textContent="v25 · "+(qPos?`GPS ${qPos.lat.toFixed(4)}, ${qPos.lng.toFixed(4)} ±${Math.round(qPos.acc)}m`:"GPS: waiting…")+" · "+(qHeading===null?"heading: –":`heading ${Math.round(qHeading)}°`)+(qAcc>=0?` ±${Math.round(qAcc)}°`:"");
   document.getElementById("qmark").setAttribute("transform",`rotate(${q} 120 120)`);
   document.getElementById("qring").setAttribute("transform",`rotate(${qHeading===null?0:-qHeading} 120 120)`);
   document.getElementById("qSub").textContent=X("Qibla {0} from North · {1}","Qiblat {0} dari Utara · {1}",[qiblaText(),qPos?(qDist()<2000?X("Kaaba {0} m away","Kaabah {0} m dari anda",[Math.round(qDist()/10)*10]):X("your location","lokasi anda")):pr.lat==null?X("default location Bandar Penawar (tap 📍)","lokasi lalai Bandar Penawar (tekan 📍)"):X("your location","lokasi anda")]);
